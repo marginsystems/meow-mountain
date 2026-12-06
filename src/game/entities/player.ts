@@ -11,7 +11,7 @@ import { PentagramAnimation } from './pentagram-attack';
 import { forEachSurroundingCell } from '../grid-utils';
 import { drawEngine } from '@/core/draw-engine';
 import { GameEvent } from '../event-manifest';
-import { attack, attack5, step } from '@/core/audio';
+import { attack, attack5, pentagramCharge, step } from '@/core/audio';
 
 const ANIMATION_SLOW = 600;
 const ANIMATION_NORMAL = 150;
@@ -40,7 +40,6 @@ export class Player extends GameObject<CatStates> {
       80,
     );
 
-    // Initialize looking direction to the right
     this.map.playerLookingAt = { col: col + 1, row };
 
     on(GameEvent.TELEPORT, () => {
@@ -58,9 +57,11 @@ export class Player extends GameObject<CatStates> {
 
     on(GameEvent.ATTACK_PLAYER, () => {
       this.scared = true;
+      drawEngine.triggerShake(8, 220);
+      drawEngine.triggerDamageFlash(0.45);
       addTimeEvent(() => {
         this.scared = false;
-      }, 600);
+      }, 350);
     });
 
     on(GameEvent.GAME_OVER, () => {
@@ -75,7 +76,7 @@ export class Player extends GameObject<CatStates> {
   updateAnimation(timeElapsed: number) {
     super.update(timeElapsed);
 
-    switch(this.animation) {
+    switch (this.animation) {
       case CatStates.sleep:
       case CatStates.sit:
         this.aD = ANIMATION_SLOW;
@@ -102,7 +103,7 @@ export class Player extends GameObject<CatStates> {
       this.stepSoundTimer = 0;
     }
 
-    const cellVillage = this.map.grid[this.row][this.col].village;
+    const cellVillage = this.map.grid[this.row]?.[this.col]?.village;
     if (!this.inVillage && cellVillage) {
       this.inVillage = true;
       emit(GameEvent.ENTER_VILLAGE, cellVillage);
@@ -110,14 +111,11 @@ export class Player extends GameObject<CatStates> {
       this.inVillage = false;
     }
 
-    // DEBUG
-    coords.innerText = `${this.col},${this.row}`;
-
     if (this.gameData.cutscene) {
       return;
     }
-    
-    if(this.scared && !this.isSurrounded()) {
+
+    if (this.scared && !this.isSurrounded()) {
       this.animation = CatStates.scared;
     } else if (this.sleeping) {
       this.animation = CatStates.sleep;
@@ -128,19 +126,16 @@ export class Player extends GameObject<CatStates> {
     } else {
       super.updatePositionSmoothly(timeElapsed);
 
-
       if (!this.moving.y && controls.inputDirection.y) {
         const newRow = this.row + controls.inputDirection.y;
-        
-        if (!this.map.grid[newRow][this.col].content) {
+        const targetCell = this.map.grid[newRow]?.[this.col];
+        if (targetCell && !targetCell.content) {
           this.animation = CatStates.run;
           this.moving.y = controls.inputDirection.y;
           this.targetPos.y += controls.inputDirection.y * CELL_HEIGHT;
           this.row = newRow;
-          // Update looking direction after movement to point ahead
           this.map.playerLookingAt = { col: this.col, row: this.row + controls.inputDirection.y };
-        } else {
-          // Blocked movement - still update looking direction to attempted target
+        } else if (targetCell) {
           this.map.playerLookingAt = { col: this.col, row: this.row + controls.inputDirection.y };
         }
       }
@@ -148,16 +143,14 @@ export class Player extends GameObject<CatStates> {
       if (!this.moving.x && controls.inputDirection.x) {
         this.mirrored = controls.isLeft;
         const newCol = this.col + controls.inputDirection.x;
-        
-        if (!this.map.grid[this.row][newCol].content) {
+        const targetCell = this.map.grid[this.row]?.[newCol];
+        if (targetCell && !targetCell.content) {
           this.animation = CatStates.run;
           this.moving.x = controls.inputDirection.x;
           this.targetPos.x += controls.inputDirection.x * CELL_WIDTH;
           this.col = newCol;
-          // Update looking direction after movement to point ahead  
           this.map.playerLookingAt = { col: this.col + controls.inputDirection.x, row: this.row };
-        } else {
-          // Blocked movement - still update looking direction to attempted target
+        } else if (targetCell) {
           this.map.playerLookingAt = { col: this.col + controls.inputDirection.x, row: this.row };
         }
       }
@@ -172,20 +165,17 @@ export class Player extends GameObject<CatStates> {
         this.sittingTimer = 0;
       }
 
-      // When not attacking, check if playerLookingAt is empty;
-      // If playerLookingAt is empty, look into 4 directions;
-      // If one of the directions is type spirit, set that direction as playerLookingAt;
-      // Else if one of the directions is a statue or obelisk, set that direction as playerLookingAt.
       if (!this.attacking) {
         this.autoSelectTarget();
       }
 
-      if (!this.attacking && controls.isAction1 && !controls.previousState.isAction1) {
+      if (!this.attacking && controls.actionJustPressed) {
         this.attacking = true;
         this.animationTime = 0;
         this.sittingTimer = 0;
 
         if (!this.pentagramAttack && this.isSurrounded()) {
+          pentagramCharge();
           this.pentagramAttack = new PentagramAnimation(
             drawEngine.ctx1,
             this.x,
@@ -194,40 +184,37 @@ export class Player extends GameObject<CatStates> {
               this.pentagramAttack = null;
               this.attackAllEnemiesAround();
               this.attacking = false;
+              drawEngine.triggerShake(11, 280);
               attack5();
+              emit(GameEvent.PENTAGRAM_CAST, { x: this.x, y: this.y });
             },
           );
         } else {
-          // Check if there is an enemy right in front
-          addTimeEvent(() => this.attackEnemyInFront(), 500);
+          addTimeEvent(() => this.attackEnemyInFront(), 180);
           addTimeEvent(() => {
             this.attacking = false;
-          }, this.aD * 5);
+          }, 340);
         }
       }
     }
     this.pentagramAttack?.update(timeElapsed);
   }
 
-  // Deals 5 damage to all spirits
-  // in the 9 cells around the cat.
   attackAllEnemiesAround() {
     forEachSurroundingCell(this.col, this.row, (col, row) => {
-      const cell = this.map.grid[row][col];
-      if (cell.content?.type === 'spirit') {
+      const cell = this.map.grid[row]?.[col];
+      if (cell?.content?.type === 'spirit') {
         const spirit = cell.content as Spirit;
         spirit.takeDamage(5);
       }
     });
   }
 
-  // Returns true if there are 3 or more spirits
-  // in the 9 cells around the cat.
   isSurrounded() {
     let spiritCount = 0;
     forEachSurroundingCell(this.col, this.row, (col, row) => {
-      const cell = this.map.grid[row][col];
-      if (cell.content?.type === 'spirit') {
+      const cell = this.map.grid[row]?.[col];
+      if (cell?.content?.type === 'spirit' && (cell.content as Spirit).hp > 0) {
         spiritCount++;
       }
     });
@@ -235,29 +222,16 @@ export class Player extends GameObject<CatStates> {
   }
 
   draw() {
-    // Draw shadow glow under cat
-    // drawEngine.drawCircumference(
-    //   drawEngine.ctx1,
-    //   this.x + CELL_WIDTH / 2 + (this.mirrored ? -1 : 1),
-    //   this.y + CELL_HEIGHT * 3 / 4,
-    //   CELL_WIDTH / 2,
-    //   CELL_HEIGHT / 4,
-    //   colors.purple0 + 55,
-    //   CELL_WIDTH,
-    // );
-  
     super.draw();
     this.pentagramAttack?.draw();
   }
 
   private autoSelectTarget() {
-    // Check if current looking position is empty
     const currentCell = this.map.getLookingAt();
     if (currentCell?.content) {
-      return; // Already looking at something
+      return;
     }
 
-    // Check 4 directions around player
     const directions = [
       { col: this.col + 1, row: this.row, facing: 'right' },
       { col: this.col - 1, row: this.row, facing: 'left' },
@@ -271,49 +245,45 @@ export class Player extends GameObject<CatStates> {
     let statueFacing = null;
 
     for (const dir of directions) {
-      const cell = this.map.grid[dir.row][dir.col];
-      if (!cell.content) continue;
+      const cell = this.map.grid[dir.row]?.[dir.col];
+      if (!cell?.content) continue;
 
       const contentType = cell.content.type;
-
-      // Prioritize spirits first
       if (contentType === 'spirit') {
         spiritTarget = { col: dir.col, row: dir.row };
         spiritFacing = dir.facing;
-        break; // Spirit has highest priority, stop searching
+        break;
       }
 
-      // Store statue/obelisk as backup
       if ((contentType === 'statue' || contentType === 'obelisk') && !statueTarget) {
         statueTarget = { col: dir.col, row: dir.row };
         statueFacing = dir.facing;
       }
     }
 
-    // Set target and facing based on priority: spirit > statue/obelisk
     if (spiritTarget) {
       this.map.playerLookingAt = spiritTarget;
       if (spiritFacing === 'left') this.mirrored = true;
       else if (spiritFacing === 'right') this.mirrored = false;
-      // Optionally handle up/down facing if needed
     } else if (statueTarget) {
       this.map.playerLookingAt = statueTarget;
       if (statueFacing === 'left') this.mirrored = true;
       else if (statueFacing === 'right') this.mirrored = false;
-      // Optionally handle up/down facing if needed
     }
   }
 
   private attackEnemyInFront() {
-    // Check if there's a spirit at the target position
     const cell = this.map.getLookingAt();
+    if (!cell) return;
     if (cell.content && cell.content.type === 'spirit') {
       const spirit = cell.content as Spirit;
       spirit.takeDamage(1);
+      drawEngine.triggerShake(4, 110);
       attack();
     } else if (cell.content && cell.content.type === 'field') {
       cell.content = null;
       step(3);
+      emit(GameEvent.FIELD_CLEARED, { x: this.map.playerLookingAt.col * CELL_WIDTH, y: this.map.playerLookingAt.row * CELL_HEIGHT });
     }
   }
 }

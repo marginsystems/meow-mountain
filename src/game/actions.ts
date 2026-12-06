@@ -16,89 +16,85 @@ import { Farm } from './entities/farm';
 import { House } from './entities/house';
 
 type ActionType = 'teleport' | 'scratch' | 'repair' | 'sleep';
-type Action = {
-  type: ActionType,
-  color: string,
-  enabled: boolean,
-  symbol: string,
-}
-
-const actions: Action[] = [
-  {
-    type: 'scratch',
-    color: colors.purple4,
-    enabled: false,
-    symbol: SCRATCH,
-  },
-  {
-    type: 'teleport',
-    color: colors.blue2,
-    enabled: true,
-    symbol: TELEPORT,
-  },
-  {
-    type: 'repair',
-    color: colors.green3,
-    enabled: true,
-    symbol: MAGIC,
-  },
-  {
-    type: 'sleep',
-    color: colors.yellow2,
-    enabled: true,
-    symbol: 'z',
-  },
-];
+export type Action = {
+  type: ActionType;
+  color: string;
+  enabled: boolean;
+  symbol: string;
+};
 
 export class Actions {
   map: GameMap;
   player: Player;
   actions: Action[] = [];
+  private readonly templates: Action[];
 
   constructor(map: GameMap, player: Player) {
     this.map = map;
     this.player = player;
+    this.templates = [
+      {
+        type: 'scratch',
+        color: colors.purple4,
+        enabled: false,
+        symbol: SCRATCH,
+      },
+      {
+        type: 'teleport',
+        color: colors.blue2,
+        enabled: true,
+        symbol: TELEPORT,
+      },
+      {
+        type: 'repair',
+        color: colors.green3,
+        enabled: true,
+        symbol: MAGIC,
+      },
+      {
+        type: 'sleep',
+        color: colors.yellow2,
+        enabled: true,
+        symbol: 'z',
+      },
+    ];
+    this.actions = [this.templates[0]];
 
     on(GameEvent.ENABLE_SCRATCH, () => {
-      this.actions[0].enabled = true;
+      this.templates[0].enabled = true;
     });
   }
 
-  // Update available actions based on player's current position
   update(): void {
     const cellInFront = this.map.getLookingAt();
+    if (!cellInFront) return;
 
-    const canTeleport  = this.canTeleport(cellInFront);
+    const canTeleport = this.canTeleport(cellInFront);
     const canRestore = this.canRestore(cellInFront);
     const canSleep = this.canSleep(cellInFront);
     const canAttack = this.canAttack(cellInFront);
 
     this.actions = [
-      canAttack ? actions[0]
-      : canTeleport ? actions[1]
-      : canRestore ? actions[2]
-      : canSleep ? actions[3]
-      : actions[0]
+      canAttack ? this.templates[0]
+      : canTeleport ? this.templates[1]
+      : canRestore ? this.templates[2]
+      : canSleep ? this.templates[3]
+      : this.templates[0],
     ];
 
-    if (controls.isAction1 && !controls.previousState.isAction1) {
+    if (controls.actionJustPressed) {
       switch (true) {
         case canAttack:
-          // Attack happens somewhere else
           break;
-        
         case canTeleport:
           emit(GameEvent.TELEPORT);
           break;
-        
         case canRestore:
           this.doRestore(cellInFront);
           break;
-
         case canSleep:
           emit(GameEvent.SLEEP);
-
-      
+          break;
         default:
           break;
       }
@@ -113,10 +109,11 @@ export class Actions {
       if (object instanceof Statue) {
         object.repair++;
         repair(object.repair);
+        emit(GameEvent.ALTAR_STRIKE, { x: object.x, y: object.y, done: object.repair >= MAX_REPAIR });
         if (object.repair >= MAX_REPAIR) {
           addTimeEvent(() => {
-            emit(GameEvent.STATUE_RESTORED, this.map.gameData.maxMagic);
-          }, 4000);
+            emit(GameEvent.STATUE_RESTORED, { x: object.x, y: object.y, magic: this.map.gameData.maxMagic });
+          }, 2000);
         }
       } else if (object instanceof Obelisk) {
         object.attemptRepair();
@@ -128,9 +125,7 @@ export class Actions {
   private canRestore(cellInFront: Cell): boolean {
     const object = cellInFront.content as Statue | Obelisk;
     const type = object?.type;
-    return (
-      (type === 'statue' || type === 'obelisk')
-    ) && object.repair < MAX_REPAIR;
+    return (type === 'statue' || type === 'obelisk') && object.repair < MAX_REPAIR;
   }
 
   private canTeleport(cellInFront: Cell) {

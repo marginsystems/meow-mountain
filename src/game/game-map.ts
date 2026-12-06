@@ -153,7 +153,7 @@ export class GameMap {
   }
 
   getLookingAt() {
-    return this.grid[this.playerLookingAt.row][this.playerLookingAt.col];
+    return this.grid[this.playerLookingAt.row]?.[this.playerLookingAt.col];
   }
 
   get(col: number, row: number) {

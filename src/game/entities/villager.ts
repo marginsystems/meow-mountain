@@ -90,8 +90,8 @@ export class Villager extends GameObject<VillagerStates> {
 
   private isValidMove(col: number, row: number): boolean {
     // Check if cell is empty
-    const cell = this.map.grid[row][col];
-    return cell.content === null;
+    const cell = this.map.grid[row]?.[col];
+    return Boolean(cell && cell.content === null);
   }
 
   /**

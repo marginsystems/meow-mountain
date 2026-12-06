@@ -3,6 +3,16 @@ import { drawText } from './font';
 import { colors } from './util/color';
 import { getCtx } from './util/canvas';
 
+interface FloatingText {
+  text: string;
+  worldX: number;
+  worldY: number;
+  color: string;
+  size: number;
+  elapsed: number;
+  duration: number;
+}
+
 const makeCircle = (
   ctx: CanvasRenderingContext2D,
   centerX: number,
@@ -11,16 +21,14 @@ const makeCircle = (
   radiusY: number,
   skew = 0,
 ) => {
-  // Draw ellipse using scaled circle algorithm
   for (let y = -radiusY; y <= radiusY; y++) {
-    // Calculate the half-width at this y position using ellipse equation
     const normalizedY = y / radiusY;
     const halfWidth = Math.round(radiusX * Math.sqrt(1 - normalizedY * normalizedY));
-    
+
     if (halfWidth > 0) {
       const offset = Math.round(skew * Math.abs(y));
       const currentY = centerY + y;
-      
+
       if (y >= 0) {
         ctx.rect(centerX - halfWidth - offset, currentY, halfWidth * 2, 1);
       } else {
@@ -37,8 +45,9 @@ class DrawEngine {
   ctx4: CanvasRenderingContext2D;
 
   // Canvas dimensions (cached for performance)
-  canvasWidth = 0;
-  canvasHeight = 0;
+  canvasWidth = 1600;
+  canvasHeight = 900;
+  resizeGeneration = 0;
 
   // Camera properties
   cameraX = 0;
@@ -47,8 +56,17 @@ class DrawEngine {
   targetCameraX = 0;
   targetCameraY = 0;
   targetZoom = 1;
-  cameraLerpSpeed = 0.08; // Adjust for faster/slower camera
+  cameraLerpSpeed = 0.08;
   moveCameraLinearly = false;
+
+  // Screen shake & hit feedback
+  private shakeTimer = 0;
+  private shakeDuration = 1;
+  private shakeIntensity = 0;
+  private shakeX = 0;
+  private shakeY = 0;
+  private damageFlash = 0;
+  private floatingTexts: FloatingText[] = [];
 
   constructor() {
     this.ctx1 = getCtx(c1);
@@ -62,11 +80,28 @@ class DrawEngine {
   }
 
   resizeCanvas() {
-    const aspectRatio = 4 / 3;
-    const gameWidth = 1200;
-    const gameHeight = Math.round(gameWidth / aspectRatio);
+    const vw = Math.max(320, window.innerWidth || 1280);
+    const vh = Math.max(240, window.innerHeight || 720);
+    const aspect = vw / vh;
+    let gameWidth: number;
+    let gameHeight: number;
+
+    if (aspect >= 1) {
+      gameHeight = 900;
+      gameWidth = Math.round(gameHeight * Math.min(2.35, Math.max(1, aspect)));
+    } else {
+      gameWidth = 900;
+      gameHeight = Math.round(gameWidth * Math.min(2.0, 1 / aspect));
+    }
+
+    if (gameWidth === this.canvasWidth && gameHeight === this.canvasHeight && this.resizeGeneration > 0) {
+      return;
+    }
+
     this.canvasWidth = gameWidth;
     this.canvasHeight = gameHeight;
+    this.resizeGeneration++;
+
     const ctxs: CanvasRenderingContext2D[] = [this.ctx1, this.ctx2, this.ctx3, this.ctx4];
     for (const ctx of ctxs) {
       // eslint-disable-next-line id-denylist
@@ -77,7 +112,81 @@ class DrawEngine {
     }
   }
 
-  
+  triggerShake(intensity: number, durationMs = 200) {
+    if (intensity >= this.shakeIntensity || this.shakeTimer <= 0) {
+      this.shakeIntensity = intensity;
+      this.shakeDuration = Math.max(1, durationMs);
+      this.shakeTimer = durationMs;
+    }
+  }
+
+  triggerDamageFlash(strength = 0.42) {
+    this.damageFlash = Math.max(this.damageFlash, strength);
+  }
+
+  addFloatingText(text: string, worldX: number, worldY: number, color = colors.yellow0, size = 4, duration = 1100) {
+    this.floatingTexts.push({ text, worldX, worldY, color, size, elapsed: 0, duration });
+  }
+
+  clearEffects() {
+    this.shakeTimer = 0;
+    this.shakeX = 0;
+    this.shakeY = 0;
+    this.damageFlash = 0;
+    this.floatingTexts = [];
+  }
+
+  updateEffects(delta: number) {
+    if (this.shakeTimer > 0) {
+      this.shakeTimer = Math.max(0, this.shakeTimer - delta);
+      const decay = this.shakeTimer / this.shakeDuration;
+      const mag = this.shakeIntensity * decay;
+      this.shakeX = Math.round((Math.random() * 2 - 1) * mag);
+      this.shakeY = Math.round((Math.random() * 2 - 1) * mag);
+    } else {
+      this.shakeX = 0;
+      this.shakeY = 0;
+    }
+
+    if (this.damageFlash > 0) {
+      this.damageFlash = Math.max(0, this.damageFlash - delta / 550);
+    }
+
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.elapsed += delta;
+      if (ft.elapsed >= ft.duration) {
+        this.floatingTexts.splice(i, 1);
+      }
+    }
+  }
+
+  drawEffects() {
+    if (this.damageFlash > 0) {
+      const ctx = this.ctx3;
+      const border = 26;
+      ctx.save();
+      ctx.fillStyle = `rgba(179, 77, 146, ${(this.damageFlash * 0.75).toFixed(3)})`;
+      ctx.fillRect(0, 0, this.canvasWidth, border);
+      ctx.fillRect(0, this.canvasHeight - border, this.canvasWidth, border);
+      ctx.fillRect(0, border, border, this.canvasHeight - border * 2);
+      ctx.fillRect(this.canvasWidth - border, border, border, this.canvasHeight - border * 2);
+      ctx.restore();
+    }
+
+    for (const ft of this.floatingTexts) {
+      const progress = ft.elapsed / ft.duration;
+      const pos = this.worldToScreen(ft.worldX, ft.worldY, this.zoom);
+      const riseY = Math.round(progress * 44);
+      const alpha = progress > 0.7 ? Math.max(0, 1 - (progress - 0.7) / 0.3) : 1;
+      this.ctx3.save();
+      this.ctx3.globalAlpha = alpha;
+      this.drawText(ft.text, pos.x + 2, pos.y - riseY + 2, colors.black, 1, 1, ft.size, 1, this.ctx3);
+      this.drawText(ft.text, pos.x, pos.y - riseY, ft.color, 1, 1, ft.size, 1, this.ctx3);
+      this.ctx3.restore();
+    }
+  }
+
   // eslint-disable-next-line class-methods-use-this
   drawCircumference(
     ctx: CanvasRenderingContext2D,
@@ -95,7 +204,7 @@ class DrawEngine {
     ctx.clip('evenodd');
     ctx.beginPath();
     ctx.fillStyle = color;
-    ctx.fillRect(centerX - radiusX, centerY - radiusY, radiusX*2, radiusY*2);
+    ctx.fillRect(centerX - radiusX, centerY - radiusY, radiusX * 2, radiusY * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -109,7 +218,7 @@ class DrawEngine {
     textBaseline = 0,
     size = 2,
     space = 1,
-    context?: CanvasRenderingContext2D
+    context?: CanvasRenderingContext2D,
   ) {
     drawText(context || this.ctx1, text, x, y, color, textAlign, textBaseline, size, space);
   }
@@ -151,18 +260,12 @@ class DrawEngine {
     DrawEngine.drawImage(this.ctx1, img, x, y, mirrored, imgWidth, imgHeight);
   }
 
-  /**
-   * Sets the camera position and zoom level.
-   * @param x The x-coordinate of the object where the camera should focus
-   * @param y The y-coordinate of the object where the camera should focus
-   * @param zoom The zoom level of the camera
-   */
   setCamera(x: number, y: number, zoom: number = 1, immediate = false) {
     this.targetCameraX = x;
     this.targetCameraY = y;
     this.targetZoom = zoom;
-    const cx = this.canvasWidth / 2 - 32;
-    const cy = this.canvasHeight / 2 - 64;
+    const cx = this.canvasWidth / 2 - 32 + this.shakeX;
+    const cy = this.canvasHeight / 2 - 64 + this.shakeY;
     if (immediate) {
       this.cameraX = x;
       this.cameraY = y;
@@ -177,31 +280,29 @@ class DrawEngine {
 
   updateCamera() {
     if (this.moveCameraLinearly) {
-      // Linear movement
       const deltaX = this.targetCameraX - this.cameraX;
       const deltaY = this.targetCameraY - this.cameraY;
       const deltaZoom = this.targetZoom - this.zoom;
-      const step = this.cameraLerpSpeed * 10; // Scale up for linear speed
-      
+      const step = this.cameraLerpSpeed * 10;
+
       if (Math.abs(deltaX) < 0.01) {
         this.cameraX = this.targetCameraX;
       } else {
         this.cameraX += Math.sign(deltaX) * Math.min(Math.abs(deltaX), step);
       }
-      
+
       if (Math.abs(deltaY) < 0.01) {
         this.cameraY = this.targetCameraY;
       } else {
         this.cameraY += Math.sign(deltaY) * Math.min(Math.abs(deltaY), step);
       }
-      
+
       if (Math.abs(deltaZoom) < 0.02) {
         this.zoom = this.targetZoom;
       } else {
         this.zoom += Math.sign(deltaZoom) * Math.min(Math.abs(deltaZoom), step * 0.1);
       }
     } else {
-      // Eased movement
       this.cameraX += (this.targetCameraX - this.cameraX) * this.cameraLerpSpeed;
       if (Math.abs(this.targetCameraX - this.cameraX) < 0.01) {
         this.cameraX = this.targetCameraX;
@@ -230,20 +331,13 @@ class DrawEngine {
     this.ctx3.clearRect(0, 0, this.canvasWidth, this.canvasHeight);
   }
 
-  /**
-   * Converts world coordinates to screen coordinates, accounting for camera transforms
-   * @param worldX World X coordinate
-   * @param worldY World Y coordinate
-   * @param zoom Current zoom level (defaults to 7, matching game state)
-   * @returns Screen coordinates { x, y }
-   */
   worldToScreen(worldX: number, worldY: number, zoom: number = 7): { x: number; y: number } {
-    const cx = this.canvasWidth / 2 - 32;
-    const cy = this.canvasHeight / 2 - 64;
+    const cx = this.canvasWidth / 2 - 32 + this.shakeX;
+    const cy = this.canvasHeight / 2 - 64 + this.shakeY;
 
     return {
       x: cx + (worldX - this.cameraX) * zoom,
-      y: cy + (worldY - this.cameraY) * zoom
+      y: cy + (worldY - this.cameraY) * zoom,
     };
   }
 }

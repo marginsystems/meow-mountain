@@ -1,32 +1,36 @@
 <!DOCTYPE html>
+<html lang="en">
 
 <head>
     <meta charset="UTF-8">
-    <title>Meow Mountain</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <title>Meow Mountain — Arcade Edition</title>
     <link rel="shortcut icon" type="image/x-icon">
-  <script type="module" crossorigin src="./index-PyC8syPw.js"></script>
+  <script type="module" crossorigin src="./game.js"></script>
   <link rel="stylesheet" crossorigin href="./index.css">
 </head>
-<html>
 
 <body>
-    <div id="debug" style="
-        position: fixed;
-        top: 60px;
-        left: 0;
-        color: white;
-        padding: 1vh;
-        font-size: 10px;
-        z-index: 1;">
-        <!-- <span id="fps"></span> -->
-        <span id="coords"></span>
+    <div id="stage">
+        <canvas id="c1" width="1600" height="900"></canvas>
+        <canvas id="c2" width="1600" height="900"></canvas>
+        <canvas id="c3" width="1600" height="900"></canvas>
+        <canvas id="c4" width="1600" height="900"></canvas>
     </div>
+
+    <div id="touch-ui" aria-hidden="true">
+        <div class="dpad">
+            <button type="button" class="tbtn dpad-up" data-dir="up" aria-label="Move Up">&#9650;</button>
+            <button type="button" class="tbtn dpad-left" data-dir="left" aria-label="Move Left">&#9664;</button>
+            <button type="button" class="tbtn dpad-right" data-dir="right" aria-label="Move Right">&#9654;</button>
+            <button type="button" class="tbtn dpad-down" data-dir="down" aria-label="Move Down">&#9660;</button>
+        </div>
+        <div class="touch-actions">
+            <button type="button" class="tbtn tbtn-mini" data-action="pause" aria-label="Pause">II</button>
+            <button type="button" class="tbtn tbtn-act" data-action="act" aria-label="Attack or Activate">ACT</button>
+        </div>
     </div>
-    <canvas id="c1" width="960" height="540"></canvas>
-    <canvas id="c2" width="960" height="540"></canvas>
-    <canvas id="c3" width="960" height="540"></canvas>
-    <canvas id="c4" width="960" height="540"></canvas>
-    <script defer data-domain="lopis.github.io" src="https://p.jlopes.dev/js/script.js"></script>
+
 </body>
 
 </html>

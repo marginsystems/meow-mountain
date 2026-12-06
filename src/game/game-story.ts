@@ -6,8 +6,8 @@ import { GameEvent } from './event-manifest';
 import { MAX_MAGIC } from './constants';
 
 export interface SceneProps extends DialogState {
-  goals?: string[],
-};
+  goals?: string[];
+}
 
 const enum Scene {
   intro = 1,
@@ -21,91 +21,94 @@ const enum Scene {
   end,
 }
 
-const script = {} as Record<Scene, SceneProps>;
+function createScript(): Record<Scene, SceneProps> {
+  const script = {} as Record<Scene, SceneProps>;
 
-// Use programmatic assignment to avoid preserving enum string names
-script[Scene.intro] = {
-  dialogs: [
-    'Zzzzz...',
-    'Yawwwn...',
-    'How long was I sleeping?...',
-  ],
-};
+  script[Scene.intro] = {
+    dialogs: [
+      'Zzzzz...',
+      'Yawwwn...',
+      'How long was I sleeping?...',
+    ],
+  };
 
-script[Scene.spirit] = {
-  dialogs: [
-    'Evil spirits?',
-    'Has the magic barrier failed\nwhile I slept??',
-    'This one seems weak.',
-    "I'll exorcise it and then\ngo check the barrier",
-    '> Use (space) to attack',
-  ],
-  goals: ['find magic barrier obelisk'],
-};
+  script[Scene.spirit] = {
+    dialogs: [
+      'Evil spirits?',
+      'Has the magic barrier failed\nwhile I slept??',
+      'This one seems weak.',
+      "I'll exorcise it and then\ngo check the barrier",
+      '> Use (space) to attack',
+    ],
+    goals: ['find magic barrier obelisk'],
+  };
 
-script[Scene.barrier] = {
-  dialogs: [
-    'I have no magic power left!',
-    'My magic comes from villagers\nworshiping me...',
-    'Something must be wrong with\nthe cat altar.',
-  ],
-  goals: ['repair the cat altar'],
-};
+  script[Scene.barrier] = {
+    dialogs: [
+      'I have no magic power left!',
+      'My magic comes from villagers\nworshiping me...',
+      'Something must be wrong with\nthe cat altar.',
+    ],
+    goals: ['repair the cat altar'],
+  };
 
-script[Scene.noMagic] = {
-  dialogs: [
-    "I don't have enough magic!",
-    'Something must be wrong with\nthe cat altars in the valley',
-  ],
-};
+  script[Scene.noMagic] = {
+    dialogs: [
+      "I don't have enough magic!",
+      'Something must be wrong with\nthe cat altars in the valley',
+    ],
+  };
 
-script[Scene.altar] = {
-  dialogs: [
-    'My magic has increased a little.',
-    'But the other altars...\nthey must be damaged too.',
-  ],
-  goals: [
-    'repair all 5 altars',
-    'restore the forest magic barrier',
-  ],
-};
+  script[Scene.altar] = {
+    dialogs: [
+      'My magic has increased a little.',
+      'But the other altars...\nthey must be damaged too.',
+    ],
+    goals: [
+      'repair all 6 cat altars',
+      'restore the forest magic barrier',
+    ],
+  };
 
-script[Scene.altar2] = {
-  dialogs: [
-    'I feel myself getting stronger.',
-    'But I must continue until\nall altars are repaired.',
-  ],
-  goals: [
-    'repair all 5 altars',
-    'restore the forest magic barrier',
-  ],
-};
+  script[Scene.altar2] = {
+    dialogs: [
+      'I feel myself getting stronger.',
+      'But I must continue until\nall altars are repaired.',
+    ],
+    goals: [
+      'repair all 6 cat altars',
+      'restore the forest magic barrier',
+    ],
+  };
 
-script[Scene.villagers] = {
-  dialogs: [
-    'Villagers are very superstitious.',
-    'I should not let them see me,\nthat will empower the evil spirits.',
-  ],
-};
+  script[Scene.villagers] = {
+    dialogs: [
+      'Villagers are very superstitious.',
+      'I should not let them see me,\nthat will empower the evil spirits.',
+    ],
+  };
 
-script[Scene.magicRestored] = {
-  dialogs: [
-    'I have restored my full magic power',
-    'Now I am able to restore the\nmagic barrier again.',
-  ],
-  goals: [
-    'restore the forest magic barrier',
-  ]
-};
+  script[Scene.magicRestored] = {
+    dialogs: [
+      'I have restored my full magic power',
+      'Now I am able to restore the\nmagic barrier again.',
+    ],
+    goals: [
+      'restore the forest magic barrier',
+    ],
+  };
 
-script[Scene.end] = {
-  dialogs: [
-    'The barrier is restored.',
-    'The altars are back online.',
-    'The spirits are resting in peace.',
-    'Time for a well deserved nap...',
-  ],
-};
+  script[Scene.end] = {
+    dialogs: [
+      'The barrier is restored.',
+      'The altars are back online.',
+      'The spirits are resting in peace.',
+      'Time for a well deserved nap...',
+    ],
+  };
+
+  return script;
+}
 
 const postIntro = () => {
   emit(GameEvent.WAKE_UP);
@@ -114,24 +117,26 @@ const postIntro = () => {
 };
 
 export class GameStory {
-  story: Story<typeof script>;
+  private readonly script: Record<Scene, SceneProps>;
+  story: Story<Record<Scene, SceneProps>>;
 
   constructor() {
-    this.story = new Story({...script});
+    this.script = createScript();
+    this.story = new Story(this.script);
 
     on(StoryEngineEvent.STORY_STATE_EXIT, (label: Scene) => {
-      emit(GameEvent.CUTSCENE_END, script[label]);
+      emit(GameEvent.CUTSCENE_END, this.script[label]);
       if (label === Scene.intro) {
         postIntro();
         addTimeEvent(() => {
           emit(StoryEngineEvent.STORY_STATE_ENTER, Scene.spirit);
-        }, 3000);
+        }, 1100);
       }
-      if(label === Scene.spirit) {
+      if (label === Scene.spirit) {
         emit(GameEvent.ENABLE_SCRATCH);
       }
       if (label === Scene.end) {
-        addTimeEvent(() => emit(GameEvent.FADE_OUT), 3000);
+        addTimeEvent(() => emit(GameEvent.FADE_OUT), 2000);
       }
     });
 
@@ -140,7 +145,7 @@ export class GameStory {
     });
 
     on(GameEvent.NOT_ENOUGH_MAGIC, () => {
-      if (script[Scene.barrier].isDone) {
+      if (this.script[Scene.barrier].isDone) {
         emit(StoryEngineEvent.STORY_STATE_ENTER, Scene.noMagic);
       } else {
         emit(StoryEngineEvent.STORY_STATE_ENTER, Scene.barrier);
@@ -149,7 +154,7 @@ export class GameStory {
 
     on(GameEvent.NEXT_STATUE_DIALOG, (magicLevel: number) => {
       if (magicLevel < MAX_MAGIC) {
-        if (!script[Scene.altar].isDone) {
+        if (!this.script[Scene.altar].isDone) {
           emit(StoryEngineEvent.STORY_STATE_ENTER, Scene.altar);
         } else {
           emit(StoryEngineEvent.STORY_STATE_ENTER, Scene.altar2);
@@ -160,7 +165,7 @@ export class GameStory {
     });
 
     on(GameEvent.SCARED, () => {
-      if (!script[Scene.villagers].isDone) {
+      if (!this.script[Scene.villagers].isDone) {
         emit(StoryEngineEvent.STORY_STATE_ENTER, Scene.villagers);
       }
     });
@@ -168,16 +173,11 @@ export class GameStory {
     on(GameEvent.GAME_END, () => {
       emit(StoryEngineEvent.STORY_STATE_ENTER, Scene.end);
     });
-    
 
-    addTimeEvent(() => this.story.enterState(Scene.intro), 1000);
-    // setTimeout(() => {
-    //   postIntro();
-    //   emit(GameEvent.ENABLE_SCRATCH);
-    // }, 10);
+    addTimeEvent(() => this.story.enterState(Scene.intro), 350);
   }
 
-  update (timeElapsed: number) {
+  update(timeElapsed: number) {
     this.story.update(timeElapsed);
   }
 }

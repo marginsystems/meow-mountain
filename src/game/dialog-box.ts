@@ -16,43 +16,44 @@ export class DialogBox {
     });
   }
 
-  draw () {
+  draw() {
     if (this.dialog) {
-      const boxHeight = 160; // same as minimap
-      const margin = 20; // same as minimap
-      const boxWidth = c3.width - boxHeight - margin*3;
+      const boxHeight = 160;
+      const margin = 20;
+      const maxWidth = Math.min(980, c3.width - boxHeight - margin * 3);
+      const boxWidth = Math.max(460, maxWidth);
       const x = margin;
       const y = c3.height - boxHeight - margin;
       drawEngine.ctx3.fillStyle = colors.purple4;
-      drawEngine.ctx3.fillRect(x+5, y+5, boxWidth, boxHeight);
+      drawEngine.ctx3.fillRect(x + 5, y + 5, boxWidth, boxHeight);
       drawEngine.ctx3.fillStyle = colors.purple0;
-      drawEngine.ctx3.fillRect(x, y, boxWidth-5, boxHeight-5);
+      drawEngine.ctx3.fillRect(x, y, boxWidth - 5, boxHeight - 5);
 
-      this.dialog.split('\n').forEach((dialog, i) => {
+      this.dialog.split('\n').forEach((line, i) => {
         drawEngine.drawText(
-          dialog,
+          line,
           x + margin * 2,
-          y + margin * 2 + i * 40,
-          dialog[0] === '>' ? colors.purple4 : colors.black,
-          0, // left
-          0, // top
+          y + margin * 1.8 + i * 40,
+          line[0] === '>' ? colors.purple4 : colors.black,
+          0,
+          0,
           5,
           1,
-          drawEngine.ctx3
+          drawEngine.ctx3,
         );
       });
 
       drawEngine.drawText(
-          'press (space) to continue',
-          x + boxWidth - margin,
-          y + boxHeight - margin,
-          colors.purple4,
-          2, // right
-          2, // bottom
-          3,
-          1,
-          drawEngine.ctx3
-        );
+        'press (space) or click to continue',
+        x + boxWidth - margin,
+        y + boxHeight - margin,
+        colors.purple4,
+        2,
+        2,
+        3,
+        1,
+        drawEngine.ctx3,
+      );
     }
   }
 }

@@ -1,5 +1,6 @@
 import { controls } from './controls';
 import { emit, on } from '@/core/event';
+import { menuConfirm } from '@/core/audio';
 
 export interface DialogState {
   dialogs: string[];
@@ -15,19 +16,18 @@ export const enum StoryEngineEvent {
   STORY_STATE_ENTER = 1,
   STORY_STATE_EXIT = 2,
   STORY_DIALOG = 3,
-};
+}
 
 export class Story<T extends Script> {
   private currentStateKey: keyof T | null = null;
   private currentDialogIndex = 0;
   public isActive = false;
-  private previousSpacePressed = false;
   public currentState: keyof T | null = null;
-  
+
   fullText = '';
   visibleCharacters = 0;
   textAnimationTimer = 0;
-  charactersPerSecond = 20;
+  charactersPerSecond = 34;
   textAnimationState = 2; // 0=typing, 1=complete, 2=waiting
 
   constructor(private readonly script: T) {
@@ -45,7 +45,7 @@ export class Story<T extends Script> {
     this.currentState = stateKey;
     this.currentDialogIndex = 0;
     this.isActive = true;
-    this.previousSpacePressed = false;
+    controls.clearClick();
 
     this.showCurrentDialog();
   }
@@ -55,55 +55,51 @@ export class Story<T extends Script> {
       return;
     }
 
-    const spacePressed = controls.keyMap.get('Space');
-    const spaceJustPressed = spacePressed && !this.previousSpacePressed;
-    this.previousSpacePressed = spacePressed || false;
+    const advanceJustPressed =
+      controls.actionJustPressed
+      || controls.confirmJustPressed
+      || Boolean(controls.consumeClick());
 
     // Update typewriter animation
-    if (this.textAnimationState === 0) { // typing
+    if (this.textAnimationState === 0) {
       this.textAnimationTimer += timeElapsed;
       const targetCharacters = Math.floor((this.textAnimationTimer / 1000) * this.charactersPerSecond);
-      
+
       if (targetCharacters >= this.fullText.length) {
-        // Animation complete
         this.visibleCharacters = this.fullText.length;
-        this.textAnimationState = 1; // complete
+        this.textAnimationState = 1;
         this.emitCurrentVisibleText();
       } else if (targetCharacters > this.visibleCharacters) {
-        // Show more characters
         this.visibleCharacters = targetCharacters;
         this.emitCurrentVisibleText();
       }
     }
 
-    if (spaceJustPressed) {
-      this.handleSpacePress();
+    if (advanceJustPressed) {
+      this.handleAdvance();
     }
   }
 
-  private handleSpacePress() {
+  private handleAdvance() {
     if (!this.currentStateKey) {
       return;
     }
 
-    if (this.textAnimationState === 0) { // typing
-      // Skip typing animation - show full text immediately
+    if (this.textAnimationState === 0) {
       this.visibleCharacters = this.fullText.length;
-      this.textAnimationState = 1; // complete
+      this.textAnimationState = 1;
       this.emitCurrentVisibleText();
       return;
     }
 
-    if (this.textAnimationState === 1) { // complete
-      // Move to next dialog or exit
+    if (this.textAnimationState === 1) {
+      menuConfirm();
       const currentState = this.script[this.currentStateKey];
-      
+
       if (this.currentDialogIndex < currentState.dialogs.length - 1) {
-        // Move to next dialog
         this.currentDialogIndex++;
         this.showCurrentDialog();
       } else {
-        // All dialogs complete, exit state
         this.exitCurrentState();
       }
     }
@@ -122,13 +118,11 @@ export class Story<T extends Script> {
     const currentState = this.script[this.currentStateKey];
     currentState.isDone = true;
     this.fullText = currentState.dialogs[this.currentDialogIndex];
-    
-    // Reset typewriter animation
+
     this.visibleCharacters = 0;
     this.textAnimationTimer = 0;
-    this.textAnimationState = 0; // typing
-    
-    // Start with empty text
+    this.textAnimationState = 0;
+
     this.emitCurrentVisibleText();
   }
 
@@ -142,7 +136,7 @@ export class Story<T extends Script> {
     this.currentStateKey = null;
     this.currentState = null;
     this.currentDialogIndex = 0;
-    
+
     emit(StoryEngineEvent.STORY_STATE_EXIT, stateKey);
   }
 }

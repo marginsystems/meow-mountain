@@ -1,16 +1,21 @@
 declare module '*.jpg';
 declare module '*.png';
-declare const c1;
-declare const c2;
-declare const c3;
-declare const c4;
+declare module 'virtual:music-worklet' {
+  const workletSource: string;
+  export default workletSource;
+}
 
-let c1: HTMLCanvasElement;
-let c2: HTMLCanvasElement;
-let c3: HTMLCanvasElement;
-let c4: HTMLCanvasElement;
-// let fps;
-let coords;
-let localStorage;
-let c;
+declare const c1: HTMLCanvasElement;
+declare const c2: HTMLCanvasElement;
+declare const c3: HTMLCanvasElement;
+declare const c4: HTMLCanvasElement;
 
+interface OwaSdk {
+  score?: (value: number, opts?: { unit?: 'pts' | 'ms' | 'sec'; board?: string; checkpoint?: boolean }) => boolean;
+  event?: (name: string, data?: Record<string, string | number | boolean>) => boolean;
+  ready?: () => void;
+}
+
+interface Window {
+  OWA?: OwaSdk;
+}

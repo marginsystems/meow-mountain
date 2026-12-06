@@ -3,49 +3,43 @@ import { controls } from '@/core/controls';
 import { drawEngine } from './core/draw-engine';
 import { updateTimeEvents } from './core/timer';
 import { menuState } from './game-states/menu.state';
+import { isActiveGamePaused } from './game-states/game.state';
 import { emit } from './core/event';
 import { GameEvent } from './game/event-manifest';
 
-// @ts-ignore -- is not undefined for sure
-document.querySelector('link[type="image/x-icon"]').href = 'data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 100 100\'%3E%3Ctext y=\'.9em\' font-size=\'85\'%3E💜%3C/text%3E%3C/svg%3E';
+const favicon = document.querySelector<HTMLLinkElement>('link[type="image/x-icon"]');
+if (favicon) {
+  favicon.href =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='85'%3E%F0%9F%90%B1%3C/text%3E%3C/svg%3E";
+}
 
 let previousTime = 0;
-// let fpsBacklog: number[] = [];
-let paused = false;
 
 window.addEventListener('blur', () => {
   emit(GameEvent.PAUSE);
-  paused = true;
-});
-window.addEventListener('focus', () => {
-  emit(GameEvent.UNPAUSE);
-  paused = false;
 });
 
-function update(currentTime: number) {
-  if (paused) return;
+function tick(now: number) {
+  requestAnimationFrame(tick);
 
-  currentTime = performance.now();
-  let delta = currentTime - previousTime;
-  previousTime = currentTime;
-  if (delta > 1000) {
-    return;
+  if (previousTime === 0) {
+    previousTime = now;
   }
-    
-  // fpsBacklog.push(1000 / delta);
-  // if (fpsBacklog.length === 15) {
-  //   fps.innerHTML = `${Math.round(fpsBacklog.reduce((a, b) => a + b) / 15)} FPS`;
-  //   fpsBacklog = [];
-  // }
+  const rawDelta = now - previousTime;
+  previousTime = now;
+  const delta = Math.min(Math.max(rawDelta, 0), 100);
 
   drawEngine.clear();
 
   const state = gameStateMachine.getState();
   controls.queryController();
   state.onUpdate(delta);
-  updateTimeEvents(delta);
-};
 
+  if (!isActiveGamePaused()) {
+    updateTimeEvents(delta);
+  }
+}
 
 createGameStateMachine(menuState);
-setInterval(update, 16);
+window.OWA?.ready?.();
+requestAnimationFrame(tick);

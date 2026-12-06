@@ -165,7 +165,7 @@ export class Statue extends GameStaticObject {
         const y = this.row + dy;
         
         // Check if cell is empty
-        if (this.map.grid[y][x].content === null) {
+        if (this.map.grid[y]?.[x]?.content === null) {
           emptyCells.push({ x, y });
         }
       }

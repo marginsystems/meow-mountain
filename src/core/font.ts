@@ -1,7 +1,7 @@
 import { hexToRgb, colors } from '@/core/util/color';
 import { createCanvasWithCtx } from '@/core/util/canvas';
 
-export const tinyFont = /* font-start */'56bayo0,55r0jcw,55qdpmo,53h80e8,g14jg1s,8555vkg,fwr99nk,,,tc,,w,118f6sg,c4bz6zc,89ig20o,879adko,nqns0ts,g1ax4aw,rviq6nk,857ohlc,roorw9c,87alfyo,87eauc0,,,1srlvq,,dkz5m8,879abyo,g19m1wg,7xe42k,g7xz6m0,7wra58,26yi61o,6thu6w,42kog7k,7xdd7c,g7xz6lg,fsdz38g,3y3hte8,g1awgmc,g19m3gw,em2m5m,fp2qsk,6tfqjc,fp4hsw,7xdd6s,bb4b34,7wqji0,8bqct1k,a5av4o,a5avbk,9l09sk,a59t7o,a5a494,gnyu64,6pp15k,b9utgk,bs11re,65owmfq'/* font-end */.split(',');
+export const tinyFont = /* font-start */'56bayo0,55r0jcw,55qdpmo,53h80e8,g14jg1s,8555vkg,fwr99nk,,2cary8,tc,4ok5c,w,118f6sg,c4bz6zc,89ig20o,879adko,nqns0ts,g1ax4aw,rviq6nk,857ohlc,roorw9c,87alfyo,87eauc0,27wrgg,,1srlvq,,dkz5m8,879abyo,g19m1wg,7xe42k,g7xz6m0,7wra58,26yi61o,6thu6w,42kog7k,7xdd7c,g7xz6lg,fsdz38g,3y3hte8,g1awgmc,g19m3gw,em2m5m,fp2qsk,6tfqjc,fp4hsw,7xdd6s,bb4b34,7wqji0,8bqct1k,a5av4o,a5avbk,9l09sk,a59t7o,a5a494,gnyu64,6pp15k,b9utgk,bs11re,65owmfq'/* font-end */.split(',');
 
 const characterSize = 6;
 
@@ -60,8 +60,14 @@ const getCharacterWidth = (letter: string): number => {
   return getCharacterData(letter).charWidth;
 };
 
+const lookupGlyph = (character: string): string => {
+  if (character === ' ') return '0';
+  const entry = tinyFont[character.charCodeAt(0) - 35];
+  return entry && entry.length > 0 ? entry : '0';
+};
+
 const createCharacterCanvas = (character: string, size: number, color: string): HTMLCanvasElement => {
-  const letter = character === ' ' ? '0' : tinyFont[character.charCodeAt(0) - 35];
+  const letter = lookupGlyph(character);
   const { paddedBinary, leftmostCol, charWidth } = getCharacterData(letter);
   
   const scaledWidth = charWidth * size;
@@ -118,14 +124,14 @@ export const drawText = (
   
   // Calculate variable width for text
   const spacing = space * size;
-  const characters = text.replace('!', '@').toUpperCase().split('');
+  const characters = text.replace(/!/g, '@').toUpperCase().split('');
   
   // Calculate positions and total width
   let totalWidth = 0;
   const charPositions: { char: string; x: number; charWidth: number }[] = [];
   
   characters.forEach((character, i) => {
-    const letter = character === ' ' ? '0' : tinyFont[character.charCodeAt(0) - 35];
+    const letter = lookupGlyph(character);
     const charWidth = getCharacterWidth(letter) * size;
     
     charPositions.push({ char: character, x: totalWidth, charWidth });
